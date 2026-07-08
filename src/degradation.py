@@ -8,6 +8,7 @@ from pathlib import Path
 
 import fastf1
 import pandas as pd
+from sklearn.linear_model import LinearRegression
 
 CACHE_DIR = Path("data/fastf1_cache")
 
@@ -37,6 +38,39 @@ def get_clean_laps(session) -> pd.DataFrame:
     return session.laps.pick_accurate()
 
 
+def fit_fuel_effect(clean_laps: pd.DataFrame) -> float:
+    """Estimate seconds gained per lap purely from the car getting lighter.
+
+    Fits LapTime ~ LapNumber + TyreLife on the pooled, clean laps (all
+    drivers, all compounds). TyreLife is included as a control variable:
+    without it, the fuel trend and the tyre-degradation trend would be
+    tangled together, since both grow together within a single stint. What
+    separates them is that a pit stop resets TyreLife back to ~0 while
+    LapNumber keeps climbing - across the whole field, drivers pit at
+    different laps, so the two variables decorrelate enough for the
+    regression to attribute each trend to the right cause.
+
+    Returns the LapNumber coefficient (expected to be negative: each lap
+    further into the race, lighter on fuel, tends to be a bit faster).
+    """
+    X = clean_laps[["LapNumber", "TyreLife"]].to_numpy(dtype=float)
+    y = clean_laps["LapTime"].dt.total_seconds().to_numpy(dtype=float)
+    model = LinearRegression().fit(X, y)
+    fuel_slope, _tyre_slope = model.coef_
+    return float(fuel_slope)
+
+
+def apply_fuel_correction(laps: pd.DataFrame, fuel_slope: float) -> pd.Series:
+    """Return lap times (seconds) with the fuel effect removed.
+
+    Normalizes every lap to "what it would have taken at lap-1 fuel load",
+    so that whatever trend remains as a function of tyre age is
+    attributable to tyre degradation rather than fuel burn-off.
+    """
+    lap_seconds = laps["LapTime"].dt.total_seconds()
+    return lap_seconds - fuel_slope * laps["LapNumber"]
+
+
 if __name__ == "__main__":
     session = load_race_session()
     clean_laps = get_clean_laps(session)
@@ -45,3 +79,10 @@ if __name__ == "__main__":
     print(f"Clean laps: {len(clean_laps)}")
     print(f"Drivers remaining: {clean_laps['Driver'].nunique()}")
     print(clean_laps.groupby("Compound").size())
+
+    fuel_slope = fit_fuel_effect(clean_laps)
+    print(f"\nFuel effect: {fuel_slope:.4f} sec/lap "
+          f"(negative = cars get faster as fuel burns off)")
+    corrected = apply_fuel_correction(clean_laps, fuel_slope)
+    print(f"Mean raw lap time:       {clean_laps['LapTime'].dt.total_seconds().mean():.3f}s")
+    print(f"Mean fuel-corrected time: {corrected.mean():.3f}s")
