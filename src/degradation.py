@@ -5,6 +5,7 @@ laps that represent a clean "tyre wearing out" signal - pit in/out laps,
 safety-car/VSC-affected laps, and internally inconsistent laps are excluded.
 """
 from pathlib import Path
+from typing import NamedTuple
 
 import fastf1
 import pandas as pd
@@ -14,6 +15,15 @@ CACHE_DIR = Path("data/fastf1_cache")
 
 YEAR = 2026
 ROUND_NUMBER = 1  # Australian Grand Prix
+
+
+class DegradationCurve(NamedTuple):
+    """A compound's fuel-corrected lap time as a straight line in tyre age.
+
+    predicted_seconds = intercept + slope * tyre_age
+    """
+    intercept: float  # fuel-corrected lap time on a brand-new tyre (age 0)
+    slope: float  # seconds lost per additional lap of tyre age
 
 
 def load_race_session(round_number: int = ROUND_NUMBER):
@@ -71,6 +81,48 @@ def apply_fuel_correction(laps: pd.DataFrame, fuel_slope: float) -> pd.Series:
     return lap_seconds - fuel_slope * laps["LapNumber"]
 
 
+def _remove_driver_pace_offset(df: pd.DataFrame, time_col: str) -> pd.Series:
+    """Re-center each driver's lap times on the field's overall mean.
+
+    Compound choice isn't random - e.g. in the Australian GP, SOFT was
+    mostly run by backmarkers. Without this adjustment, a compound's fitted
+    curve partly reflects "how fast are the cars that chose this compound"
+    rather than the tyre itself. Subtracting each driver's own mean and
+    adding back the grand mean keeps every driver centered at the same
+    baseline, so only the within-driver effect of tyre age/compound remains.
+    """
+    grand_mean = df[time_col].mean()
+    driver_mean = df.groupby("DriverNumber")[time_col].transform("mean")
+    return df[time_col] - driver_mean + grand_mean
+
+
+def fit_degradation_curves(
+    clean_laps: pd.DataFrame, fuel_slope: float
+) -> dict[str, DegradationCurve]:
+    """Fit one straight-line degradation curve per tyre compound.
+
+    Each compound gets its own regression (pace-adjusted lap time ~ tyre
+    age) because compounds are race-specific and not physically comparable
+    across each other, let alone across races (see project brief: SOFT at
+    one race isn't the same physical tyre as SOFT at another).
+    """
+    corrected = apply_fuel_correction(clean_laps, fuel_slope)
+    df = clean_laps.assign(FuelCorrectedLapTime=corrected)
+    df["PaceAdjustedLapTime"] = _remove_driver_pace_offset(
+        df, "FuelCorrectedLapTime"
+    )
+
+    curves = {}
+    for compound, group in df.groupby("Compound"):
+        X = group[["TyreLife"]].to_numpy(dtype=float)
+        y = group["PaceAdjustedLapTime"].to_numpy(dtype=float)
+        model = LinearRegression().fit(X, y)
+        curves[compound] = DegradationCurve(
+            intercept=float(model.intercept_), slope=float(model.coef_[0])
+        )
+    return curves
+
+
 if __name__ == "__main__":
     session = load_race_session()
     clean_laps = get_clean_laps(session)
@@ -86,3 +138,12 @@ if __name__ == "__main__":
     corrected = apply_fuel_correction(clean_laps, fuel_slope)
     print(f"Mean raw lap time:       {clean_laps['LapTime'].dt.total_seconds().mean():.3f}s")
     print(f"Mean fuel-corrected time: {corrected.mean():.3f}s")
+
+    print("\nDegradation curves (fuel-corrected seconds = intercept + slope * tyre_age):")
+    curves = fit_degradation_curves(clean_laps, fuel_slope)
+    for compound, curve in sorted(curves.items(), key=lambda kv: kv[1].intercept):
+        n_laps = (clean_laps["Compound"] == compound).sum()
+        print(
+            f"  {compound:<8} intercept={curve.intercept:7.3f}s  "
+            f"slope={curve.slope:+.4f} s/lap  (n={n_laps})"
+        )
