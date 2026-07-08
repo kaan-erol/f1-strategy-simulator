@@ -105,6 +105,14 @@ def fit_degradation_curves(
     age) because compounds are race-specific and not physically comparable
     across each other, let alone across races (see project brief: SOFT at
     one race isn't the same physical tyre as SOFT at another).
+
+    A tyre can never get faster with age - at best it doesn't wear at all.
+    A negative fitted slope is therefore measurement noise (e.g. from a
+    small sample), not a real effect, and is floored to 0. This matters a
+    lot in practice: a strategy optimizer searching for the fastest total
+    time will happily exploit a spuriously negative slope by recommending
+    an unrealistically long stint on that compound, since the model would
+    be telling it that tyre keeps improving forever.
     """
     corrected = apply_fuel_correction(clean_laps, fuel_slope)
     df = clean_laps.assign(FuelCorrectedLapTime=corrected)
@@ -117,8 +125,9 @@ def fit_degradation_curves(
         X = group[["TyreLife"]].to_numpy(dtype=float)
         y = group["PaceAdjustedLapTime"].to_numpy(dtype=float)
         model = LinearRegression().fit(X, y)
+        slope = max(float(model.coef_[0]), 0.0)
         curves[compound] = DegradationCurve(
-            intercept=float(model.intercept_), slope=float(model.coef_[0])
+            intercept=float(model.intercept_), slope=slope
         )
     return curves
 
