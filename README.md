@@ -19,6 +19,15 @@ strategy (12 laps MEDIUM → 46 laps HARD) was about **10 seconds slower**
 than the model-optimal split (37 laps MEDIUM → 21 laps HARD), assuming
 green-flag pace throughout.
 
+![Effect of dirty-air filtering on degradation curves, three races](reports/phase2_traffic_filter_comparison.png)
+
+Filtering out traffic-affected laps before fitting the degradation curve
+makes a clear difference in Australia and Austria (filtered curves run
+faster and MEDIUM's slope stops being an artifact - see below). Japan is
+more ambiguous: only 22% of its laps were clean air, and the filtered and
+unfiltered curves actually cross for MEDIUM and HARD. See
+[Known limitations](#known-limitations).
+
 ## How it works
 
 The pipeline runs in stages, each in its own module under `src/`:
@@ -49,6 +58,15 @@ The pipeline runs in stages, each in its own module under `src/`:
    require at least two dry compounds) and returns the fastest.
 5. **`report.py`** (Phase 1) - reconstructs a driver's actual strategy from
    the race data, simulates it, and plots it against the optimizer's result.
+6. **`traffic_filter.py`** (Phase 2) - classifies each lap as clean-air or
+   in-traffic using FastF1's `DistanceToDriverAhead` telemetry, converted to
+   a time gap via the car's own speed. Must run per lap rather than in bulk
+   (FastF1's telemetry accumulates integration error over long time spans),
+   so results are cached to `data/traffic_cache/` (committed - small, but
+   ~0.4s/lap to (re)compute).
+7. **`traffic_report.py`** (Phase 2) - fits degradation curves both with and
+   without the traffic filter, for multiple races, and plots them side by
+   side.
 
 ## Getting started
 
@@ -59,6 +77,7 @@ pip install -r requirements.txt
 
 python src/data_validation.py   # Phase 0: data quality report for all races
 python src/report.py            # Phase 1: actual vs. optimal comparison for Australia
+python src/traffic_report.py    # Phase 2: filtered vs. unfiltered curves, 3 races
 ```
 
 FastF1 caches downloaded session data under `data/fastf1_cache/` (gitignored)
@@ -74,10 +93,15 @@ so repeated runs don't re-fetch from the network.
 - **No team-specific pit crew performance.** A single track-average pit
   loss is used for every stop.
 - **No dynamic weather modeling** (dry vs. wet).
-- **Dirty-air/traffic effects are not yet filtered out** of the degradation
-  regression - some residual noise in the fitted curves (e.g. a compound
-  with an implausibly flat degradation slope) is likely explained by this
-  and is planned for Phase 2.
+- **The traffic filter's classification isn't fully independent of tyre
+  age.** In Japan, only 22% of laps were clean air (vs. 51% in Australia
+  and 41% in Austria), and the filtered degradation curves for MEDIUM and
+  HARD actually cross the unfiltered ones instead of uniformly improving
+  them. A likely explanation: at a tight, low-overtaking circuit like
+  Suzuka, "clean air" may disproportionately coincide with a driver having
+  already fallen back due to worn tyres, rather than with genuinely open
+  track - which would bias which tyre ages get sampled in the filtered set.
+  Not resolved; noted as an open question rather than smoothed over.
 
 ## Data source
 
@@ -90,7 +114,8 @@ an independent analysis, not an official or commercial product.
 - **Phase 0** (data validation): done, all 9 completed 2026 races checked.
 - **Phase 1** (MVP: fuel correction, degradation model, simulation,
   optimizer, actual-vs-optimal comparison): done for the Australian GP.
-- **Phase 2** (dirty-air filtering, expand to more races): planned.
+- **Phase 2** (dirty-air filtering, expand to more races): done for
+  Australia, Japan, and Austria.
 - **Phase 3** (safety car / VSC effects): planned.
 - **Phase 4** (Streamlit dashboard covering all validated races): planned.
 
