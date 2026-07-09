@@ -1,13 +1,13 @@
 # F1 Strategy Simulator
 
-A retrospective analysis tool for the 2026 Formula 1 season: for a given
+A retrospective analysis tool for the 2026 Formula 1 season. For a given
 completed race, it builds a tyre-degradation model from that race's own lap
 data, simulates candidate pit strategies, and compares the strategy a driver
 actually raced against the model's optimal strategy.
 
 **This is not a live tool.** [FastF1](https://github.com/theOehrly/Fast-F1)
 only exposes session data after a race has finished, so there is no
-real-time element here - it's a backward-looking simulation, not a race-day
+real-time element - it's a backward-looking simulation, not a race-day
 prediction engine.
 
 ## Example output
@@ -18,13 +18,6 @@ For the 2026 Australian GP, the model estimates the race winner's actual
 strategy (12 laps MEDIUM → 46 laps HARD) was about **10 seconds slower**
 than the model-optimal split (37 laps MEDIUM → 21 laps HARD), assuming
 green-flag pace throughout.
-
-## Why this project
-
-Built as a portfolio project to demonstrate simulation/optimization-based
-problem solving, as opposed to the more common "train a classifier on a
-public dataset" pattern - and to work in a domain (Formula 1) the author
-actually follows closely enough to reason about the results critically.
 
 ## How it works
 
@@ -89,9 +82,8 @@ so repeated runs don't re-fetch from the network.
 ## Data source
 
 Built on [FastF1](https://github.com/theOehrly/Fast-F1), which sources
-Formula 1's public timing data. All race data belongs to F1/FIA; this
-project is a personal/portfolio analysis, not an official or commercial
-product.
+Formula 1's public timing data. All race data belongs to F1/FIA; this is
+an independent analysis, not an official or commercial product.
 
 ## Project status
 
