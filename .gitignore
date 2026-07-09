@@ -9,7 +9,9 @@ venv/
 *.egg-info/
 
 # FastF1 cache
-data/
+data/*
+# ...except our own small, expensive-to-recompute derived caches
+!data/traffic_cache/
 
 # OS/editor
 .DS_Store
