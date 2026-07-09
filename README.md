@@ -1,0 +1,113 @@
+# F1 Strategy Simulator
+
+A retrospective analysis tool for the 2026 Formula 1 season: for a given
+completed race, it builds a tyre-degradation model from that race's own lap
+data, simulates candidate pit strategies, and compares the strategy a driver
+actually raced against the model's optimal strategy.
+
+**This is not a live tool.** [FastF1](https://github.com/theOehrly/Fast-F1)
+only exposes session data after a race has finished, so there is no
+real-time element here - it's a backward-looking simulation, not a race-day
+prediction engine.
+
+## Example output
+
+![Actual vs. optimal strategy, Australian GP](reports/phase1_australia_strategy_comparison.png)
+
+For the 2026 Australian GP, the model estimates the race winner's actual
+strategy (12 laps MEDIUM → 46 laps HARD) was about **10 seconds slower**
+than the model-optimal split (37 laps MEDIUM → 21 laps HARD), assuming
+green-flag pace throughout.
+
+## Why this project
+
+Built as a portfolio project to demonstrate simulation/optimization-based
+problem solving, as opposed to the more common "train a classifier on a
+public dataset" pattern - and to work in a domain (Formula 1) the author
+actually follows closely enough to reason about the results critically.
+
+## How it works
+
+The pipeline runs in stages, each in its own module under `src/`:
+
+1. **`data_validation.py`** (Phase 0) - checks FastF1 data quality (lap
+   times, tyre compound/age, pit laps, track status) across all completed
+   races of the season before any modeling starts. Output:
+   [`reports/faz0_data_validation_report.md`](reports/faz0_data_validation_report.md).
+2. **`degradation.py`** (Phase 1) - for one race:
+   - Uses FastF1's own `IsAccurate` flag to drop pit in/out laps,
+     safety-car/VSC-affected laps, and laps with inconsistent timing.
+   - Fits a fuel-effect slope (seconds gained per lap as fuel burns off) by
+     regressing lap time on lap number *and* tyre age together - pit stops
+     reset tyre age but not lap number, which is what lets the regression
+     tell the two effects apart.
+   - Fits a per-compound degradation curve (lap time vs. tyre age), with
+     each driver's own pace re-centered out first so the curve reflects the
+     tyre, not which cars happened to run that compound. A curve is never
+     allowed a negative slope (a tyre cannot get faster with age; a fitted
+     negative slope is measurement noise, not a real effect).
+3. **`simulation.py`** (Phase 1) - converts a candidate strategy (an
+   ordered list of compound + stint-length pairs) into a predicted total
+   race time, using the fuel/degradation model plus a pit-loss estimate
+   (derived only from stops made entirely under green flag, since
+   caution-period stops aren't representative of a normal strategic cost).
+4. **`optimizer.py`** (Phase 1) - brute-forces every realistic 1-to-3-stop
+   strategy (rejecting single-compound strategies, since real F1 rules
+   require at least two dry compounds) and returns the fastest.
+5. **`report.py`** (Phase 1) - reconstructs a driver's actual strategy from
+   the race data, simulates it, and plots it against the optimizer's result.
+
+## Getting started
+
+```bash
+python -m venv .venv
+source .venv/Scripts/activate  # Windows Git Bash; use .venv/bin/activate on macOS/Linux
+pip install -r requirements.txt
+
+python src/data_validation.py   # Phase 0: data quality report for all races
+python src/report.py            # Phase 1: actual vs. optimal comparison for Australia
+```
+
+FastF1 caches downloaded session data under `data/fastf1_cache/` (gitignored)
+so repeated runs don't re-fetch from the network.
+
+## Known limitations
+
+- **No live/real-time element** - inherent to how FastF1 sources its data.
+- **Overtaking difficulty is not modeled.** At street circuits like Monaco,
+  the real strategy is dominated by track position, not tyre degradation -
+  the model's "optimal" strategy would not necessarily have been achievable
+  in traffic.
+- **No team-specific pit crew performance.** A single track-average pit
+  loss is used for every stop.
+- **No dynamic weather modeling** (dry vs. wet).
+- **Dirty-air/traffic effects are not yet filtered out** of the degradation
+  regression - some residual noise in the fitted curves (e.g. a compound
+  with an implausibly flat degradation slope) is likely explained by this
+  and is planned for Phase 2.
+
+## Data source
+
+Built on [FastF1](https://github.com/theOehrly/Fast-F1), which sources
+Formula 1's public timing data. All race data belongs to F1/FIA; this
+project is a personal/portfolio analysis, not an official or commercial
+product.
+
+## Project status
+
+- **Phase 0** (data validation): done, all 9 completed 2026 races checked.
+- **Phase 1** (MVP: fuel correction, degradation model, simulation,
+  optimizer, actual-vs-optimal comparison): done for the Australian GP.
+- **Phase 2** (dirty-air filtering, expand to more races): planned.
+- **Phase 3** (safety car / VSC effects): planned.
+- **Phase 4** (Streamlit dashboard covering all validated races): planned.
+
+## Tech stack
+
+Python 3.12, [FastF1](https://github.com/theOehrly/Fast-F1), pandas, numpy,
+scikit-learn, matplotlib, Streamlit (Phase 4), pytest.
+
+## License
+
+Code is [MIT licensed](LICENSE). See [Data source](#data-source) above for
+the terms on the underlying F1 timing data.
