@@ -100,7 +100,13 @@ python src/report.py            # Phase 1: actual vs. optimal comparison for Aus
 python src/traffic_report.py    # Phase 2: filtered vs. unfiltered curves, 3 races
 python src/safety_car.py        # Phase 3: naive vs. corrected simulation, British GP
 streamlit run dashboard/app.py  # Phase 4: interactive dashboard, all 9 races
+
+pytest                          # run the test suite (~3s, no network needed)
 ```
+
+The test suite (`tests/`) covers the pure regression/simulation/optimizer
+logic with synthetic data - it doesn't hit FastF1 or the network, so it's
+fast but doesn't replace running the scripts above against a real race.
 
 FastF1 caches downloaded session data under `data/fastf1_cache/` (gitignored)
 so repeated runs don't re-fetch from the network. The dashboard's optimizer
