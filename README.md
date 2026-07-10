@@ -82,6 +82,11 @@ The pipeline runs in stages, each in its own module under `src/`:
    model predictions: naive (blind to caution/pit laps, exactly what
    Phases 1-2 would produce) and corrected (real lap times substituted in
    for laps the degradation model has no way to predict).
+9. **`dashboard/app.py`** (Phase 4) - a Streamlit UI over the Phase 1
+   pipeline: pick any of the 9 Phase-0-validated races and a driver, and
+   it runs the degradation fit, optimizer search, and comparison chart
+   live for that selection (session load and the optimizer search are
+   cached per race, so revisiting a race is instant).
 
 ## Getting started
 
@@ -94,10 +99,14 @@ python src/data_validation.py   # Phase 0: data quality report for all races
 python src/report.py            # Phase 1: actual vs. optimal comparison for Australia
 python src/traffic_report.py    # Phase 2: filtered vs. unfiltered curves, 3 races
 python src/safety_car.py        # Phase 3: naive vs. corrected simulation, British GP
+streamlit run dashboard/app.py  # Phase 4: interactive dashboard, all 9 races
 ```
 
 FastF1 caches downloaded session data under `data/fastf1_cache/` (gitignored)
-so repeated runs don't re-fetch from the network.
+so repeated runs don't re-fetch from the network. The dashboard's optimizer
+search takes roughly 30-90 seconds per race the first time it's viewed
+(longer races search a bigger space); switching back to an already-viewed
+race is instant.
 
 ## Known limitations
 
@@ -139,7 +148,12 @@ an independent analysis, not an official or commercial product.
 - **Phase 2** (dirty-air filtering, expand to more races): done for
   Australia, Japan, and Austria.
 - **Phase 3** (safety car / VSC effects): done for the British GP.
-- **Phase 4** (Streamlit dashboard covering all validated races): planned.
+- **Phase 4** (Streamlit dashboard covering all validated races): done -
+  all 9 races and any driver are selectable.
+
+All phases from the original project plan are complete. See
+[Known limitations](#known-limitations) for what's deliberately out of
+scope rather than left unfinished.
 
 ## Tech stack
 
