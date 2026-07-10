@@ -44,8 +44,13 @@ def get_clean_laps(session) -> pd.DataFrame:
     Drivers whose entire accuracy check failed (e.g. due to missing timing
     data) are dropped automatically, since all of their laps end up flagged
     inaccurate.
+
+    IsAccurate does not check TyreLife specifically - some races (e.g. the
+    2026 Barcelona GP, flagged in the Phase 0 report) have laps that pass
+    the accuracy check but are still missing TyreLife, which breaks the
+    regressions downstream. Those are dropped here too.
     """
-    return session.laps.pick_accurate()
+    return session.laps.pick_accurate().dropna(subset=["TyreLife"])
 
 
 def fit_fuel_effect(clean_laps: pd.DataFrame) -> float:

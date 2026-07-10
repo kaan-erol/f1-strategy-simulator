@@ -10,7 +10,6 @@ from itertools import combinations, product
 from degradation import fit_degradation_curves, fit_fuel_effect, get_clean_laps, load_race_session
 from simulation import Stint, Strategy, estimate_pit_loss, simulate_strategy
 
-COMPOUNDS = ["SOFT", "MEDIUM", "HARD"]
 MAX_STOPS = 3
 
 
@@ -24,21 +23,29 @@ def _stint_length_splits(total_laps: int, n_stints: int):
         yield tuple(bounds[i + 1] - bounds[i] for i in range(n_stints))
 
 
-def candidate_strategies(total_laps: int, max_stops: int = MAX_STOPS):
+def candidate_strategies(
+    total_laps: int, compounds: list[str], max_stops: int = MAX_STOPS
+):
     """Yield every strategy with 1 to max_stops stops that uses 2+ compounds.
 
     Real F1 sporting regulations require at least two different dry
     compounds in a dry race - a single-compound strategy is not legal, so
     it's excluded from the search rather than left for the optimizer to
     (correctly, but uselessly) reject on its own.
+
+    `compounds` should be restricted to compounds a degradation curve was
+    actually fit for (some races never see one of the three - e.g. no SOFT
+    was run at all in the 2026 Japanese GP); otherwise the search proposes
+    strategies simulate_strategy can't price, since there's no curve to
+    predict lap times from.
     """
     for n_stops in range(1, max_stops + 1):
         n_stints = n_stops + 1
         for lengths in _stint_length_splits(total_laps, n_stints):
-            for compounds in product(COMPOUNDS, repeat=n_stints):
-                if len(set(compounds)) < 2:
+            for combo in product(compounds, repeat=n_stints):
+                if len(set(combo)) < 2:
                     continue
-                yield [Stint(c, laps) for c, laps in zip(compounds, lengths)]
+                yield [Stint(c, laps) for c, laps in zip(combo, lengths)]
 
 
 def find_optimal_strategy(
@@ -49,9 +56,10 @@ def find_optimal_strategy(
     max_stops: int = MAX_STOPS,
 ) -> tuple[Strategy, float]:
     """Brute-force search: return the (strategy, total_seconds) with the lowest time."""
+    available_compounds = list(curves.keys())
     best_strategy: Strategy | None = None
     best_time = float("inf")
-    for strategy in candidate_strategies(total_laps, max_stops):
+    for strategy in candidate_strategies(total_laps, available_compounds, max_stops):
         total = simulate_strategy(strategy, fuel_slope, curves, pit_loss)
         if total < best_time:
             best_time = total
