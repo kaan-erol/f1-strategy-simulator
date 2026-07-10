@@ -59,6 +59,15 @@ def test_find_optimal_strategy_matches_hand_computed_minimum():
     assert best_time == pytest.approx(464.0)
 
 
+def test_find_optimal_strategy_raises_with_fewer_than_two_compounds():
+    # candidate_strategies can never yield anything with <2 compounds
+    # available (every legal strategy needs 2+), which used to silently
+    # return (None, inf) instead of failing clearly.
+    curves = {"HARD": DegradationCurve(intercept=90.0, slope=0.05)}
+    with pytest.raises(ValueError):
+        find_optimal_strategy(total_laps=10, fuel_slope=0.0, curves=curves, pit_loss=20.0)
+
+
 def test_find_optimal_strategy_is_never_worse_than_any_single_candidate():
     curves = {
         "MEDIUM": DegradationCurve(intercept=88.0, slope=0.15),

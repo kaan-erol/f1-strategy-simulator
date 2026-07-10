@@ -60,6 +60,11 @@ def estimate_pit_loss(session) -> float:
         out_s = out_lap["LapTime"].total_seconds()
         losses.append((in_s + out_s) - 2 * avg_green_lap)
 
+    if not losses:
+        raise ValueError(
+            "No pit stop in this race happened entirely under green flag - "
+            "can't estimate a green-flag pit loss from this session's data."
+        )
     return sum(losses) / len(losses)
 
 

@@ -64,6 +64,13 @@ def find_optimal_strategy(
         if total < best_time:
             best_time = total
             best_strategy = strategy
+
+    if best_strategy is None:
+        raise ValueError(
+            f"No legal strategy exists with the available compounds "
+            f"{available_compounds} - at least 2 are required (real F1 "
+            f"rules require 2+ dry compounds per race)."
+        )
     return best_strategy, best_time
 
 
