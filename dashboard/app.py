@@ -51,14 +51,32 @@ def load_and_fit(round_number: int):
     curves = fit_degradation_curves(clean_laps, fuel_slope)
     pit_loss = estimate_pit_loss(session)
     total_laps = session.total_laps
-    drivers = sorted(session.laps["Driver"].unique().tolist())
     winner = session.results.iloc[0]["Abbreviation"]
+
+    # A driver can only be shown if every compound in their actual race is
+    # one we fit a curve for. Some compounds (e.g. SOFT in the 2026
+    # Japanese GP) are used so rarely or so unreliably that every lap on
+    # them gets filtered out of the "clean" set - no curve gets fit, and
+    # simulate_strategy would crash trying to price a lap on it.
+    all_drivers = sorted(session.laps["Driver"].unique().tolist())
+    available_compounds = set(curves.keys())
+    drivers = [
+        d
+        for d in all_drivers
+        if set(
+            session.laps.loc[session.laps["Driver"] == d, "Compound"].dropna()
+        )
+        <= available_compounds
+    ]
+    excluded_drivers = sorted(set(all_drivers) - set(drivers))
+
     return {
         "fuel_slope": fuel_slope,
         "curves": curves,
         "pit_loss": pit_loss,
         "total_laps": total_laps,
         "drivers": drivers,
+        "excluded_drivers": excluded_drivers,
         "winner": winner,
     }
 
@@ -81,11 +99,19 @@ def actual_for(round_number: int, driver: str, fuel_slope: float, curves: dict, 
 
 model = load_and_fit(round_number)
 
-driver = st.sidebar.selectbox(
-    "Driver (actual strategy shown)",
-    model["drivers"],
-    index=model["drivers"].index(model["winner"]),
+default_index = (
+    model["drivers"].index(model["winner"])
+    if model["winner"] in model["drivers"]
+    else 0
 )
+driver = st.sidebar.selectbox(
+    "Driver (actual strategy shown)", model["drivers"], index=default_index
+)
+if model["excluded_drivers"]:
+    st.sidebar.caption(
+        "Not listed (used a tyre compound too rarely in this race for us "
+        "to model it): " + ", ".join(model["excluded_drivers"])
+    )
 
 actual_strategy, actual_time = actual_for(
     round_number, driver, model["fuel_slope"], model["curves"], model["pit_loss"]
