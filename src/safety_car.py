@@ -97,6 +97,65 @@ def compare_naive_vs_corrected(
     return naive_total, corrected_total, actual_total, pd.DataFrame(rows)
 
 
+def plot_comparison(
+    detail: pd.DataFrame,
+    naive_total: float,
+    corrected_total: float,
+    actual_total: float,
+    driver: str,
+) -> plt.Figure:
+    fig, (ax_laps, ax_total) = plt.subplots(
+        2, 1, figsize=(9, 5), height_ratios=[2, 1]
+    )
+
+    # --- top: lap-by-lap actual vs. naive-predicted pace ---
+    affected = detail["Caution"] | detail["PitLap"]
+    # shade each contiguous run of affected laps as one span
+    edges = affected.ne(affected.shift()).cumsum()
+    for _, span in detail[affected].groupby(edges[affected]):
+        ax_laps.axvspan(
+            span["LapNumber"].min() - 0.5,
+            span["LapNumber"].max() + 0.5,
+            color="#eda100",
+            alpha=0.15,
+            zorder=0,
+        )
+
+    ax_laps.plot(
+        detail["LapNumber"], detail["Actual"], color="#0b0b0b",
+        linewidth=1.5, label="Actual", zorder=2,
+    )
+    ax_laps.plot(
+        detail["LapNumber"], detail["Predicted"], color="#2a78d6",
+        linewidth=1.5, linestyle="--", label="Naive model prediction", zorder=2,
+    )
+    ax_laps.set_xlabel("Lap number")
+    ax_laps.set_ylabel("Lap time (s)")
+    ax_laps.set_title(
+        f"Phase 3 - British GP ({driver}): safety car breaks the green-flag model\n"
+        f"(shaded = caution or pit in/out laps)"
+    )
+    ax_laps.legend(loc="upper left", frameon=False)
+
+    # --- bottom: total time comparison ---
+    labels = ["Naive model", "Corrected model", "Actual"]
+    times_min = [naive_total / 60, corrected_total / 60, actual_total / 60]
+    colors = ["#e34948", "#2a78d6", "#0b0b0b"]
+    bars = ax_total.barh(labels, times_min, color=colors)
+    ax_total.set_xlabel("Total race time (min)")
+    ax_total.set_xlim(min(times_min) - 0.5, max(times_min) + 1)
+    for bar, t in zip(bars, times_min):
+        ax_total.text(
+            bar.get_width() + 0.1,
+            bar.get_y() + bar.get_height() / 2,
+            f"{t:.2f} min",
+            ha="left", va="center", color="#0b0b0b", fontsize=9,
+        )
+
+    fig.tight_layout()
+    return fig
+
+
 if __name__ == "__main__":
     session = load_race_session(ROUND_NUMBER)
     clean_laps = get_clean_laps(session)
@@ -116,3 +175,8 @@ if __name__ == "__main__":
           f"({naive_total / 60:.2f} min, error {naive_total - actual_total:+.1f}s)")
     print(f"Corrected model total:{corrected_total:8.1f}s "
           f"({corrected_total / 60:.2f} min, error {corrected_total - actual_total:+.1f}s)")
+
+    REPORT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    fig = plot_comparison(detail, naive_total, corrected_total, actual_total, DRIVER)
+    fig.savefig(REPORT_PATH, dpi=150)
+    print(f"\nChart written: {REPORT_PATH}")
