@@ -42,6 +42,7 @@ def plot_comparison(
     optimal: Strategy,
     optimal_time: float,
     driver: str,
+    race_name: str = "Australian GP",
 ) -> plt.Figure:
     fig, (ax_stints, ax_time) = plt.subplots(
         2, 1, figsize=(9, 4.5), height_ratios=[2, 1]
@@ -72,7 +73,7 @@ def plot_comparison(
     ax_stints.set_yticks(range(len(rows)))
     ax_stints.set_yticklabels([label for label, _ in rows])
     ax_stints.set_xlabel("Lap number")
-    ax_stints.set_title("Phase 1 - Australian GP: actual vs. model-optimal strategy")
+    ax_stints.set_title(f"{race_name}: actual vs. model-optimal strategy")
     ax_stints.set_xlim(0, sum(s.laps for s in actual))
 
     # --- bottom: total predicted race time ---
